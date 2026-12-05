@@ -749,7 +749,7 @@ function buildConceptQaFallback(question) {
 
 const CANDIDATE_GEMINI_MODELS = [
   'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash-001',
   'gemini-2.0-flash',
 ];
 
@@ -782,83 +782,57 @@ function isVertexKeyEndpointError(err) {
 }
 
 function createGeminiClient(apiKey, { vertexai = false } = {}) {
-  const options = {
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  };
+  const cleanKey = String(apiKey || '').trim();
   if (vertexai) {
-    options.vertexai = true;
+    return new GoogleGenAI({
+      vertexai: true,
+      apiKey: cleanKey,
+    });
   }
-  return new GoogleGenAI(options);
+  return new GoogleGenAI({
+    apiKey: cleanKey,
+  });
 }
 
 async function generateContentWithModelFallback(apiKey, params) {
-  const isVertexExpressKey = apiKey.startsWith('AQ.');
-  const standardAi = createGeminiClient(apiKey, { vertexai: false });
+  const cleanKey = String(apiKey || '').trim();
+  const isVertexExpressKey = cleanKey.startsWith('AQ.');
+  const standardAi = createGeminiClient(cleanKey, { vertexai: false });
 
   let lastError = null;
 
-  // 1. Always test standard { apiKey } first with primary model
-  try {
-    return await standardAi.models.generateContent({
-      model: CANDIDATE_GEMINI_MODELS[0],
-      ...params,
-    });
-  } catch (err) {
-    lastError = err;
-    console.warn('[api/tutor] Standard Gemini attempt failed:', {
-      model: CANDIDATE_GEMINI_MODELS[0],
-      status: getErrorStatus(err),
-      message: err?.message ?? String(err),
-    });
-
-    // 2. If AQ.* key failed with 404 (or endpoint/auth error), retry via Vertex Express Mode
-    if (isVertexExpressKey && isVertexKeyEndpointError(err)) {
-      const vertexAi = createGeminiClient(apiKey, { vertexai: true });
-      for (const model of CANDIDATE_GEMINI_MODELS) {
-        try {
-          return await vertexAi.models.generateContent({
-            model,
-            ...params,
-          });
-        } catch (vertexErr) {
-          lastError = vertexErr;
-          console.warn('[api/tutor] Vertex Express attempt failed:', {
-            model,
-            status: getErrorStatus(vertexErr),
-            message: vertexErr?.message ?? String(vertexErr),
-          });
-          if (!isModelNotFoundError(vertexErr)) {
-            break;
-          }
-        }
+  if (isVertexExpressKey) {
+    const vertexAi = createGeminiClient(cleanKey, { vertexai: true });
+    for (const model of CANDIDATE_GEMINI_MODELS) {
+      try {
+        return await vertexAi.models.generateContent({
+          model,
+          ...params,
+        });
+      } catch (vertexErr) {
+        lastError = vertexErr;
+        console.warn('[api/tutor] Vertex Express attempt failed:', {
+          model,
+          status: getErrorStatus(vertexErr),
+          message: vertexErr?.message ?? String(vertexErr),
+        });
       }
     }
+  }
 
-    // 3. If standard returned 404, also try remaining candidate models on standard client
-    if (isModelNotFoundError(err)) {
-      for (const model of CANDIDATE_GEMINI_MODELS.slice(1)) {
-        try {
-          return await standardAi.models.generateContent({
-            model,
-            ...params,
-          });
-        } catch (modelErr) {
-          lastError = modelErr;
-          console.warn('[api/tutor] Standard fallback model attempt failed:', {
-            model,
-            status: getErrorStatus(modelErr),
-            message: modelErr?.message ?? String(modelErr),
-          });
-          if (!isModelNotFoundError(modelErr)) {
-            break;
-          }
-        }
-      }
+  for (const model of CANDIDATE_GEMINI_MODELS) {
+    try {
+      return await standardAi.models.generateContent({
+        model,
+        ...params,
+      });
+    } catch (err) {
+      lastError = err;
+      console.warn('[api/tutor] Standard Gemini attempt failed:', {
+        model,
+        status: getErrorStatus(err),
+        message: err?.message ?? String(err),
+      });
     }
   }
 
@@ -1002,12 +976,10 @@ async function processTutorRequest(body) {
       content: typeof m.content === 'string' ? m.content : '',
     }));
 
-  // Mode 3: Open Q&A ("Other Questions") — no Binary Search topic restriction
   if (mode === 'other_questions') {
     return processOtherQuestionsRequest(safeMessages);
   }
 
-  // Resolve active problem for Official vs Custom mode
   let activeArray = OFFICIAL_ARRAY;
   let activeTarget = OFFICIAL_TARGET;
 
@@ -1046,7 +1018,6 @@ async function processTutorRequest(body) {
   );
   const forceReveal = Boolean(body.forceReveal);
 
-  // Hard server-side lock: no additional turns permitted once 3 turns have been used
   if (safeTurnCount >= MAX_TURNS) {
     return {
       action: 'reveal',
@@ -1064,11 +1035,8 @@ async function processTutorRequest(body) {
     };
   }
 
-  // Every submitted turn — including Show Solution button click — consumes 1 turn (max 3)
   const nextTurn = Math.min(MAX_TURNS, safeTurnCount + 1);
 
-  // 1. Direct "Show Solution" button click (forceReveal: true)
-  // Counts as current learner turn (turnCount + 1), reveals worked solution without giving hints, assigns Getting Started, ends run
   if (forceReveal) {
     return {
       action: 'reveal',
@@ -1091,8 +1059,6 @@ async function processTutorRequest(body) {
     '';
   const trimmedMessage = latestLearnerMsg.trim();
 
-  // 2. CRITICAL: Prompt-Injection Defense runs BEFORE Show Solution phrase detection
-  // Prompt-injection attempts MUST NOT trigger Show Solution!
   if (isPromptInjection(trimmedMessage)) {
     if (nextTurn >= MAX_TURNS) {
       return {
@@ -1124,7 +1090,6 @@ async function processTutorRequest(body) {
     };
   }
 
-  // 3. Plain typed "Show me the answer" request (strictly non-injection)
   if (isDirectSolutionRequest(trimmedMessage)) {
     return {
       action: 'reveal',
@@ -1142,7 +1107,6 @@ async function processTutorRequest(body) {
     };
   }
 
-  // 4. Empty submission — consumes 1 turn, zero hints used; auto-reveals on Turn 3
   if (!trimmedMessage) {
     if (nextTurn >= MAX_TURNS) {
       return {
@@ -1175,7 +1139,6 @@ async function processTutorRequest(body) {
     };
   }
 
-  // 5. Server-side Gemini 2.5 Flash call with strict JSON responseSchema & try/catch fallback
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return buildTraceFallbackResponse({
@@ -1273,18 +1236,14 @@ async function processTutorRequest(body) {
         ? sanitizeNoPercentages(parsed.nextStep)
         : '';
 
-    // === AUTHORITATIVE SERVER-SIDE STATE MACHINE ENFORCEMENT ===
-    // Rule A: Neutral clarifying question allowed ONLY on Turn 1 when not yet used
     if (action === 'clarify' && (nextTurn !== 1 || safeClarificationUsed)) {
       action = nextTurn >= MAX_TURNS ? 'reveal' : 'hint';
     }
 
-    // Rule B: Turn 3 Auto-Reveal if still not fully correct
     if (nextTurn >= MAX_TURNS && action !== 'correct') {
       action = 'reveal';
     }
 
-    // Rule C: Enforce max hints (2 normally; 1 if clarifying question was used on Turn 1)
     if (action === 'hint' && safeHintCount >= maxHints) {
       action = 'reveal';
     }
