@@ -70,7 +70,7 @@ export function ConceptCardPanel({
             </span>
             <h2
               id="concept-ref-heading"
-              className="mt-2 font-display text-[2.1rem] font-extrabold uppercase tracking-[-0.04em] leading-[0.9] text-[#ececec] text-balance"
+              className="mt-2 font-display text-2xl font-extrabold uppercase tracking-[-0.03em] leading-tight text-[#ececec] text-balance"
             >
               Other Questions
             </h2>

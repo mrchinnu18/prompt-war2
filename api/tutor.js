@@ -747,6 +747,39 @@ function buildConceptQaFallback(question) {
   };
 }
 
+const PRIMARY_GEMINI_MODEL = 'gemini-2.5-flash';
+const FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash-lite';
+
+function isModelNotFoundError(error) {
+  if (!error) return false;
+  const status = error.status ?? error.code ?? error.error?.code;
+  if (status === 404 || status === '404' || status === 'NOT_FOUND') {
+    return true;
+  }
+  const msg = String(error.message ?? error);
+  return /\b404\b/i.test(msg) || /not[\s_-]*found/i.test(msg);
+}
+
+async function generateContentWithModelFallback(ai, params) {
+  try {
+    return await ai.models.generateContent({
+      model: PRIMARY_GEMINI_MODEL,
+      ...params,
+    });
+  } catch (error) {
+    if (isModelNotFoundError(error)) {
+      console.warn(
+        `[api/tutor] Model ${PRIMARY_GEMINI_MODEL} returned 404; retrying with ${FALLBACK_GEMINI_MODEL}.`
+      );
+      return await ai.models.generateContent({
+        model: FALLBACK_GEMINI_MODEL,
+        ...params,
+      });
+    }
+    throw error;
+  }
+}
+
 async function processOtherQuestionsRequest(safeMessages) {
   const latestLearnerMsg =
     [...safeMessages].reverse().find((m) => m.role === 'learner')?.content ??
@@ -800,8 +833,7 @@ async function processOtherQuestionsRequest(safeMessages) {
       },
     });
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+    const response = await generateContentWithModelFallback(ai, {
       contents: buildConversationContents(safeMessages),
       config: {
         systemInstruction: buildOtherQuestionsSystemInstruction(),
@@ -1098,8 +1130,7 @@ async function processTutorRequest(body) {
 
     const promptContents = buildConversationContents(safeMessages);
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+    const response = await generateContentWithModelFallback(ai, {
       contents: promptContents,
       config: {
         systemInstruction,
