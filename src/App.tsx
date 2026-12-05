@@ -82,7 +82,7 @@ function createId(): string {
 const MODE_TABS: readonly { id: AppMode; label: string }[] = [
   { id: 'official', label: 'Binary Search: Official Practice' },
   { id: 'custom', label: 'Custom Binary Search' },
-  { id: 'concept_qa', label: 'Other Questions (Concept Q&A)' },
+  { id: 'other_questions', label: 'Other Questions' },
 ] as const;
 
 export default function App() {
@@ -136,7 +136,7 @@ export default function App() {
       : EMPTY_RUN_STATE;
 
   const currentMessages =
-    activeMode === 'concept_qa' ? qaMessages : currentRun.messages;
+    activeMode === 'other_questions' ? qaMessages : currentRun.messages;
 
   const activeArray =
     activeMode === 'custom' ? customProblem.array : SORTED_ARRAY;
@@ -182,7 +182,7 @@ export default function App() {
     modeOverride?: AppMode;
   }) => {
     const targetMode = options.modeOverride ?? activeMode;
-    const isQa = targetMode === 'concept_qa';
+    const isQa = targetMode === 'other_questions';
     const runState = targetMode === 'official' ? officialRun : customRun;
 
     if ((!isQa && runState.isRunComplete) || isLoading) return;
@@ -264,7 +264,7 @@ export default function App() {
         isFallback: data.isFallback,
       };
 
-      if (targetMode === 'concept_qa') {
+      if (targetMode === 'other_questions') {
         setQaMessages((prev) => [...prev, tutorMessage]);
       } else {
         const nextSummary: RunSummary | null =
@@ -330,12 +330,12 @@ export default function App() {
     void sendRequest({
       userMessage: question,
       forceReveal: false,
-      modeOverride: 'concept_qa',
+      modeOverride: 'other_questions',
     });
   };
 
   const canResetCurrentMode =
-    activeMode === 'concept_qa'
+    activeMode === 'other_questions'
       ? qaMessages.length > 0
       : currentRun.messages.length > 0 || currentRun.isRunComplete;
 
@@ -378,8 +378,8 @@ export default function App() {
           type="button"
           onClick={handleStartNewRun}
           disabled={!canResetCurrentMode || isLoading}
-          aria-label={activeMode === 'concept_qa' ? 'Clear Concept Q&A Chat' : 'Start New Run'}
-          title={activeMode === 'concept_qa' ? 'Clear Chat' : 'Start New Run'}
+          aria-label={activeMode === 'other_questions' ? 'Clear Chat' : 'Start New Run'}
+          title={activeMode === 'other_questions' ? 'Clear Chat' : 'Start New Run'}
           className="inline-flex items-center justify-center w-9 h-9 bg-transparent border border-[#ececec]/15 hover:border-[#ececec]/45 text-[#ececec] transition-colors duration-150 shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
         >
           <RotateCcw className="w-4 h-4" aria-hidden="true" />
@@ -392,7 +392,7 @@ export default function App() {
           mode={activeMode}
           activeArray={activeArray}
           activeTarget={activeTarget}
-          isRunComplete={activeMode !== 'concept_qa' && currentRun.isRunComplete}
+          isRunComplete={activeMode !== 'other_questions' && currentRun.isRunComplete}
           onApplyCustomProblem={handleApplyCustomProblem}
         />
 
@@ -403,11 +403,11 @@ export default function App() {
           turnCount={currentRun.turnCount}
           hintCount={currentRun.hintCount}
           clarificationUsed={currentRun.clarificationUsed}
-          isRunComplete={activeMode !== 'concept_qa' && currentRun.isRunComplete}
+          isRunComplete={activeMode !== 'other_questions' && currentRun.isRunComplete}
           isLoading={isLoading}
           input={input}
           error={error}
-          summary={activeMode !== 'concept_qa' ? currentRun.summaryData : null}
+          summary={activeMode !== 'other_questions' ? currentRun.summaryData : null}
           onInputChange={setInput}
           onSubmitMessage={handleSubmitMessage}
           onShowSolution={handleShowSolution}

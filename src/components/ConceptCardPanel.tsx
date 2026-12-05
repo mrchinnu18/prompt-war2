@@ -57,31 +57,37 @@ export function ConceptCardPanel({
     onApplyCustomProblem(problem);
   };
 
-  if (mode === 'concept_qa') {
+  if (mode === 'other_questions') {
     return (
       <aside
-        aria-label="Binary Search Concept Card Reference"
+        aria-label="Open Q&A and Binary Search Quick Reference"
         className="flex flex-col bg-[#16161a] border-b lg:border-b-0 lg:border-r border-[#ececec]/10 lg:h-full lg:overflow-y-auto"
       >
         <div className="p-6 flex flex-col gap-6">
           <section aria-labelledby="concept-ref-heading">
             <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#3b82f6]">
-              Sole Source of Truth
+              Open Study Assistant
             </span>
             <h2
               id="concept-ref-heading"
               className="mt-2 font-display text-[2.1rem] font-extrabold uppercase tracking-[-0.04em] leading-[0.9] text-[#ececec] text-balance"
             >
-              Concept Card
+              Other Questions
             </h2>
+            <p className="mt-3 text-xs leading-relaxed text-[#ececec]/75">
+              Ask anything here—Binary Search follow-ups, other algorithms &amp; data
+              structures, programming, math, or general study topics—with direct answers
+              and no turn or hint limits.
+            </p>
           </section>
 
           <section className="space-y-2 border-t border-[#ececec]/10 pt-5">
             <h3 className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#ececec]/50">
-              Preconditions
+              Binary Search Quick Card
             </h3>
-            <p className="text-xs leading-relaxed text-[#ececec]/80">
-              Iterative Binary Search operates on a <strong className="text-[#ececec]">0-indexed ascending sorted array</strong> of <strong className="text-[#ececec]">distinct elements</strong>. Sorted order guarantees every comparison safely discards half of the remaining range.
+            <p className="text-xs leading-relaxed text-[#ececec]/75">
+              Tabs 1 and 2 remain strictly locked to the official Binary Search Socratic
+              rules (3 turns, 2 hints, 1 clarification).
             </p>
           </section>
 

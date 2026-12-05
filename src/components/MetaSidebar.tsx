@@ -29,19 +29,19 @@ export function MetaSidebar({
       className="flex flex-col bg-[#16161a] border-t lg:border-t-0 lg:border-l border-[#ececec]/10 lg:h-full lg:overflow-y-auto"
     >
       <div className="p-6 flex flex-col gap-6 flex-1">
-        {mode === 'concept_qa' ? (
+        {mode === 'other_questions' ? (
           <>
             <section aria-labelledby="qa-scope-heading">
               <h3
                 id="qa-scope-heading"
                 className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#3b82f6]"
               >
-                Strict Concept Scope
+                Open Q&amp;A Mode
               </h3>
               <p className="mt-3 text-xs leading-relaxed text-[#ececec]/75">
-                This clarifier answers questions grounded strictly in the supplied Binary
-                Search Concept Card. Unrelated topics or off-topic prompts are
-                automatically redirected back to Binary Search.
+                Ask about Binary Search, other algorithms and data structures, coding,
+                math, or any general study question. No turn or hint limits apply in this
+                tab.
               </p>
             </section>
 
@@ -50,7 +50,7 @@ export function MetaSidebar({
                 id="starter-questions-heading"
                 className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#ececec]/50"
               >
-                Concept Card Questions
+                Suggested Questions
               </h3>
               <div className="mt-3 flex flex-col gap-2">
                 {CONCEPT_QA_STARTERS.map((q) => (

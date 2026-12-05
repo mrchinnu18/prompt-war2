@@ -4,9 +4,15 @@ export const MAX_TURNS = 3;
 export const MAX_HINTS = 2;
 export const MAX_CLARIFICATIONS = 1;
 
-export type AppMode = 'official' | 'custom' | 'concept_qa';
+export type AppMode = 'official' | 'custom' | 'other_questions';
 
-export type TutorAction = 'clarify' | 'hint' | 'redirect' | 'correct' | 'reveal';
+export type TutorAction =
+  | 'clarify'
+  | 'hint'
+  | 'redirect'
+  | 'correct'
+  | 'reveal'
+  | 'answer';
 
 export type UnderstandingLabel =
   | 'Demonstrated Understanding'
@@ -133,11 +139,11 @@ export const CUSTOM_PRESETS: readonly CustomPreset[] = [
 ] as const;
 
 export const CONCEPT_QA_STARTERS: readonly string[] = [
-  'Why does the array need to be sorted?',
-  'How is mid calculated?',
-  'What is the time and space complexity?',
-  'When does the loop terminate?',
-  'What if the target is not in the array?',
+  'Why does Binary Search require a sorted array?',
+  'How does Merge Sort compare to Quick Sort?',
+  'Explain Big-O notation with simple examples',
+  'What is the difference between a stack and a queue?',
+  'How is mid calculated in Binary Search?',
 ] as const;
 
 export interface TraceReplayStep {

@@ -31,8 +31,8 @@ interface TutorWorkspaceProps {
 }
 
 function getTutorActionLabel(msg: ChatMessage, mode: AppMode): string {
-  if (mode === 'concept_qa') {
-    return msg.action === 'redirect' ? 'Scope Redirect' : 'Concept Card Answer';
+  if (mode === 'other_questions') {
+    return msg.action === 'redirect' ? 'Security Notice' : 'Direct Answer';
   }
 
   const action: TutorAction | undefined = msg.action;
@@ -47,6 +47,8 @@ function getTutorActionLabel(msg: ChatMessage, mode: AppMode): string {
       return 'Trace Verified';
     case 'reveal':
       return 'Worked Solution';
+    case 'answer':
+      return 'Direct Answer';
     default:
       return 'Guidance';
   }
@@ -77,7 +79,7 @@ export function TutorWorkspace({
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading, summary]);
 
-  const isQaMode = mode === 'concept_qa';
+  const isQaMode = mode === 'other_questions';
   const effectiveMaxHints = clarificationUsed ? 1 : MAX_HINTS;
   const isLocked = !isQaMode && (isRunComplete || turnCount >= MAX_TURNS);
   const inputDisabled = isLocked || isLoading;
@@ -99,8 +101,8 @@ export function TutorWorkspace({
 
   return (
     <main className="workspace-grid-bg flex flex-col min-h-[520px] lg:h-full lg:min-h-0">
-      {/* Clean Read-Only Top Status Bar */}
-      {!isQaMode && (
+      {/* Clean Read-Only Top Status Bar (Practice Modes) / Clear Chat Bar (Other Questions) */}
+      {!isQaMode ? (
         <div
           className="shrink-0 bg-[#16161a]/95 border-b border-[#ececec]/10 px-6 py-2.5 flex flex-wrap items-center justify-between gap-3"
           aria-live="polite"
@@ -122,6 +124,20 @@ export function TutorWorkspace({
             {isLocked ? 'Run Complete' : 'Socratic Mode Active'}
           </span>
         </div>
+      ) : (
+        <div className="shrink-0 bg-[#16161a]/95 border-b border-[#ececec]/10 px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#ececec]/60">
+            Open Q&amp;A · Ask About Any Topic (No Turn Limits)
+          </span>
+          <button
+            type="button"
+            onClick={onStartNewRun}
+            disabled={messages.length === 0 || isLoading}
+            className="px-3 py-1 bg-transparent border border-[#ececec]/20 hover:border-[#ececec]/50 text-[#ececec] font-mono text-[10px] font-bold uppercase tracking-wider transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
+          >
+            Clear Chat
+          </button>
+        </div>
       )}
 
       {/* Scrollable Chat Area */}
@@ -136,26 +152,21 @@ export function TutorWorkspace({
             <div className="mt-auto max-w-2xl space-y-6">
               <div>
                 <span className="block font-mono text-[10px] uppercase tracking-[0.15em] text-[#3b82f6] mb-3">
-                  Other Questions · Concept Q&amp;A
+                  Other Questions · Open Q&amp;A
                 </span>
                 <h1 className="font-display text-4xl sm:text-5xl xl:text-[3.4rem] font-extrabold uppercase tracking-[-0.04em] leading-[0.9] text-[#ececec] text-balance mb-5">
-                  Ask About Binary Search.
+                  Ask Any Question.
                 </h1>
                 <p className="text-base sm:text-[1.02rem] leading-relaxed text-[#ececec]/88 max-w-xl">
-                  Ask any conceptual or follow-up question grounded in the supplied Binary
-                  Search Concept Card—why sorted input is needed, how{' '}
-                  <span className="font-mono text-[#ececec]">
-                    mid = floor((low + high) / 2)
-                  </span>{' '}
-                  works, <span className="font-mono text-[#ececec]">O(log n)</span> time
-                  and <span className="font-mono text-[#ececec]">O(1)</span> space, or
-                  what happens when the target is absent.
+                  Ask anything—Binary Search follow-ups, other algorithms and data
+                  structures, general programming, math, or study topics—and get clear,
+                  direct answers without the 3-turn Socratic restriction.
                 </p>
               </div>
 
               <div className="space-y-2.5">
                 <span className="block font-mono text-[10px] uppercase tracking-[0.15em] text-[#ececec]/50">
-                  Quick Questions (Click to Ask)
+                  Try a Quick Question
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {CONCEPT_QA_STARTERS.map((q) => (
@@ -170,12 +181,6 @@ export function TutorWorkspace({
                     </button>
                   ))}
                 </div>
-              </div>
-
-              <div className="bg-[#3b82f6] px-4 py-3 text-[#0c0c0e] text-xs font-bold leading-relaxed">
-                CONCEPT CARD SCOPE: Answers stay strictly grounded in Binary Search.
-                Off-topic questions or prompt-injection attempts are redirected back to
-                Binary Search.
               </div>
             </div>
           ) : (
@@ -236,7 +241,7 @@ export function TutorWorkspace({
                 <div key={msg.id} className="flex flex-col items-start">
                   <div className="mb-1.5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.15em]">
                     <span className="text-[#ececec]/60">
-                      {isQaMode ? 'Concept Clarifier' : 'AI Tutor'}
+                      {isQaMode ? 'AI Assistant' : 'AI Tutor'}
                     </span>
                     <span className="text-[#ececec]/30" aria-hidden="true">
                       ·
@@ -245,12 +250,10 @@ export function TutorWorkspace({
                       className={
                         msg.action === 'correct'
                           ? 'text-emerald-400 font-bold'
-                          : msg.action === 'hint'
+                          : msg.action === 'hint' || msg.action === 'answer'
                           ? 'text-[#3b82f6] font-bold'
                           : msg.action === 'reveal'
                           ? 'text-amber-400 font-bold'
-                          : msg.action === 'clarify' && isQaMode
-                          ? 'text-[#3b82f6] font-bold'
                           : 'text-[#ececec]/70'
                       }
                     >
@@ -275,12 +278,12 @@ export function TutorWorkspace({
             {isLoading && (
               <div className="flex flex-col items-start" role="status">
                 <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.15em] text-[#3b82f6]">
-                  {isQaMode ? 'Concept Clarifier' : 'AI Tutor'}
+                  {isQaMode ? 'AI Assistant' : 'AI Tutor'}
                 </div>
                 <div className="bg-[#16161a] border border-[#ececec]/15 px-5 py-3.5 text-sm text-[#ececec]/70 flex items-center gap-2.5">
                   <span>
                     {isQaMode
-                      ? 'Checking the Binary Search Concept Card'
+                      ? 'Preparing your answer'
                       : 'Reviewing your Binary Search trace'}
                   </span>
                   <span className="inline-flex gap-1" aria-hidden="true">
@@ -322,7 +325,7 @@ export function TutorWorkspace({
         <form onSubmit={handleFormSubmit} className="space-y-4">
           <label htmlFor="trace-input" className="sr-only">
             {isQaMode
-              ? 'Ask a question about the Binary Search Concept Card'
+              ? 'Ask any question'
               : 'Enter your Binary Search trace explanation'}
           </label>
           <textarea
@@ -335,7 +338,7 @@ export function TutorWorkspace({
             disabled={inputDisabled}
             placeholder={
               isQaMode
-                ? 'Ask a question strictly about the Binary Search Concept Card (e.g., Why O(log n) time?)'
+                ? 'Ask any question (e.g., How does Merge Sort compare to Quick Sort? or Explain Big-O notation)'
                 : isRunComplete
                 ? 'This run is complete. Click "Start New Run" to practice again.'
                 : 'Write your step-by-step Binary Search trace (e.g., low = 0, high = 8, Iter 1: mid = ...)'
