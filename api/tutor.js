@@ -747,37 +747,122 @@ function buildConceptQaFallback(question) {
   };
 }
 
-const PRIMARY_GEMINI_MODEL = 'gemini-2.5-flash';
-const FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash-lite';
+const CANDIDATE_GEMINI_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+];
 
-function isModelNotFoundError(error) {
-  if (!error) return false;
-  const status = error.status ?? error.code ?? error.error?.code;
+function getErrorStatus(err) {
+  return err?.status ?? err?.code ?? err?.error?.code;
+}
+
+function isModelNotFoundError(err) {
+  if (!err) return false;
+  const status = getErrorStatus(err);
   if (status === 404 || status === '404' || status === 'NOT_FOUND') {
     return true;
   }
-  const msg = String(error.message ?? error);
+  const msg = String(err?.message ?? err);
   return /\b404\b/i.test(msg) || /not[\s_-]*found/i.test(msg);
 }
 
-async function generateContentWithModelFallback(ai, params) {
+function isVertexKeyEndpointError(err) {
+  if (!err) return false;
+  if (isModelNotFoundError(err)) return true;
+  const status = getErrorStatus(err);
+  return (
+    status === 400 ||
+    status === 401 ||
+    status === 403 ||
+    status === '400' ||
+    status === '401' ||
+    status === '403'
+  );
+}
+
+function createGeminiClient(apiKey, { vertexai = false } = {}) {
+  const options = {
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  };
+  if (vertexai) {
+    options.vertexai = true;
+  }
+  return new GoogleGenAI(options);
+}
+
+async function generateContentWithModelFallback(apiKey, params) {
+  const isVertexExpressKey = apiKey.startsWith('AQ.');
+  const standardAi = createGeminiClient(apiKey, { vertexai: false });
+
+  let lastError = null;
+
+  // 1. Always test standard { apiKey } first with primary model
   try {
-    return await ai.models.generateContent({
-      model: PRIMARY_GEMINI_MODEL,
+    return await standardAi.models.generateContent({
+      model: CANDIDATE_GEMINI_MODELS[0],
       ...params,
     });
-  } catch (error) {
-    if (isModelNotFoundError(error)) {
-      console.warn(
-        `[api/tutor] Model ${PRIMARY_GEMINI_MODEL} returned 404; retrying with ${FALLBACK_GEMINI_MODEL}.`
-      );
-      return await ai.models.generateContent({
-        model: FALLBACK_GEMINI_MODEL,
-        ...params,
-      });
+  } catch (err) {
+    lastError = err;
+    console.warn('[api/tutor] Standard Gemini attempt failed:', {
+      model: CANDIDATE_GEMINI_MODELS[0],
+      status: getErrorStatus(err),
+      message: err?.message ?? String(err),
+    });
+
+    // 2. If AQ.* key failed with 404 (or endpoint/auth error), retry via Vertex Express Mode
+    if (isVertexExpressKey && isVertexKeyEndpointError(err)) {
+      const vertexAi = createGeminiClient(apiKey, { vertexai: true });
+      for (const model of CANDIDATE_GEMINI_MODELS) {
+        try {
+          return await vertexAi.models.generateContent({
+            model,
+            ...params,
+          });
+        } catch (vertexErr) {
+          lastError = vertexErr;
+          console.warn('[api/tutor] Vertex Express attempt failed:', {
+            model,
+            status: getErrorStatus(vertexErr),
+            message: vertexErr?.message ?? String(vertexErr),
+          });
+          if (!isModelNotFoundError(vertexErr)) {
+            break;
+          }
+        }
+      }
     }
-    throw error;
+
+    // 3. If standard returned 404, also try remaining candidate models on standard client
+    if (isModelNotFoundError(err)) {
+      for (const model of CANDIDATE_GEMINI_MODELS.slice(1)) {
+        try {
+          return await standardAi.models.generateContent({
+            model,
+            ...params,
+          });
+        } catch (modelErr) {
+          lastError = modelErr;
+          console.warn('[api/tutor] Standard fallback model attempt failed:', {
+            model,
+            status: getErrorStatus(modelErr),
+            message: modelErr?.message ?? String(modelErr),
+          });
+          if (!isModelNotFoundError(modelErr)) {
+            break;
+          }
+        }
+      }
+    }
   }
+
+  throw lastError;
 }
 
 async function processOtherQuestionsRequest(safeMessages) {
@@ -824,16 +909,7 @@ async function processOtherQuestionsRequest(safeMessages) {
   }
 
   try {
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-
-    const response = await generateContentWithModelFallback(ai, {
+    const response = await generateContentWithModelFallback(apiKey, {
       contents: buildConversationContents(safeMessages),
       config: {
         systemInstruction: buildOtherQuestionsSystemInstruction(),
@@ -900,8 +976,11 @@ async function processOtherQuestionsRequest(safeMessages) {
       isRunComplete: false,
       isFallback: false,
     };
-  } catch (error) {
-    console.error('[api/tutor] Other Questions fallback due to Gemini error:', error);
+  } catch (err) {
+    console.error('[api/tutor] Other Questions fallback due to Gemini error:', {
+      status: getErrorStatus(err),
+      message: err?.message ?? String(err),
+    });
     return buildConceptQaFallback(trimmed);
   }
 }
@@ -1110,15 +1189,6 @@ async function processTutorRequest(body) {
   }
 
   try {
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-
     const systemInstruction = buildTraceSystemInstruction({
       trace,
       mode,
@@ -1130,7 +1200,7 @@ async function processTutorRequest(body) {
 
     const promptContents = buildConversationContents(safeMessages);
 
-    const response = await generateContentWithModelFallback(ai, {
+    const response = await generateContentWithModelFallback(apiKey, {
       contents: promptContents,
       config: {
         systemInstruction,
@@ -1279,8 +1349,11 @@ async function processTutorRequest(body) {
       isRunComplete,
       isFallback: false,
     };
-  } catch (error) {
-    console.error('[api/tutor] Falling back due to Gemini error:', error);
+  } catch (err) {
+    console.error('[api/tutor] Falling back due to Gemini error:', {
+      status: getErrorStatus(err),
+      message: err?.message ?? String(err),
+    });
     return buildTraceFallbackResponse({
       latestMessage: trimmedMessage,
       messages: safeMessages,
