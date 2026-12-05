@@ -1,6 +1,7 @@
 {
   "framework": "vite",
-  "buildCommand": "npm run build",
+  "installCommand": "unset npm_config_cache_dir NPM_CONFIG_CACHE_DIR && npm install --loglevel=error",
+  "buildCommand": "unset npm_config_cache_dir NPM_CONFIG_CACHE_DIR && npm run build",
   "outputDirectory": "dist",
   "rewrites": [
     {
