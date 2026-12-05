@@ -2,6 +2,7 @@ import { useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { BookOpen, SendHorizontal } from 'lucide-react';
 import {
   CONCEPT_QA_STARTERS,
+  MAX_HINTS,
   MAX_TURNS,
   type AppMode,
   type ChatMessage,
@@ -16,6 +17,7 @@ interface TutorWorkspaceProps {
   messages: ChatMessage[];
   turnCount: number;
   hintCount: number;
+  clarificationUsed: boolean;
   isRunComplete: boolean;
   isLoading: boolean;
   input: string;
@@ -56,6 +58,7 @@ export function TutorWorkspace({
   messages,
   turnCount,
   hintCount,
+  clarificationUsed,
   isRunComplete,
   isLoading,
   input,
@@ -75,7 +78,9 @@ export function TutorWorkspace({
   }, [messages, isLoading, summary]);
 
   const isQaMode = mode === 'concept_qa';
-  const inputDisabled = (!isQaMode && isRunComplete) || isLoading;
+  const effectiveMaxHints = clarificationUsed ? 1 : MAX_HINTS;
+  const isLocked = !isQaMode && (isRunComplete || turnCount >= MAX_TURNS);
+  const inputDisabled = isLocked || isLoading;
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -94,6 +99,31 @@ export function TutorWorkspace({
 
   return (
     <main className="workspace-grid-bg flex flex-col min-h-[520px] lg:h-full lg:min-h-0">
+      {/* Clean Read-Only Top Status Bar */}
+      {!isQaMode && (
+        <div
+          className="shrink-0 bg-[#16161a]/95 border-b border-[#ececec]/10 px-6 py-2.5 flex flex-wrap items-center justify-between gap-3"
+          aria-live="polite"
+        >
+          <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] tabular-nums">
+            <span className="px-2.5 py-1 bg-[#0c0c0e] border border-[#ececec]/15 text-[#ececec]">
+              Turns: <strong className="text-[#3b82f6]">{turnCount} / {MAX_TURNS}</strong>
+            </span>
+            <span className="px-2.5 py-1 bg-[#0c0c0e] border border-[#ececec]/15 text-[#ececec]">
+              Hints: <strong className="text-[#3b82f6]">{hintCount} / {effectiveMaxHints}</strong>
+            </span>
+            {clarificationUsed && (
+              <span className="text-[10px] uppercase tracking-[0.1em] text-[#ececec]/55">
+                · Turn 1 clarification used
+              </span>
+            )}
+          </div>
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#ececec]/45">
+            {isLocked ? 'Run Complete' : 'Socratic Mode Active'}
+          </span>
+        </div>
+      )}
+
       {/* Scrollable Chat Area */}
       <div
         className="flex-1 overflow-y-auto px-6 sm:px-10 lg:px-12 py-8 sm:py-10 flex flex-col"
@@ -277,6 +307,7 @@ export function TutorWorkspace({
                   summary={summary}
                   turnCount={turnCount}
                   hintCount={hintCount}
+                  clarificationUsed={clarificationUsed}
                   onStartNewRun={onStartNewRun}
                 />
               </div>

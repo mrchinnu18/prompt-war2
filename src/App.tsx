@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { ConceptCardPanel } from './components/ConceptCardPanel';
 import { MetaSidebar } from './components/MetaSidebar';
 import { TutorWorkspace } from './components/TutorWorkspace';
@@ -377,9 +378,11 @@ export default function App() {
           type="button"
           onClick={handleStartNewRun}
           disabled={!canResetCurrentMode || isLoading}
-          className="px-3.5 sm:px-4 py-2 bg-transparent border border-[#ececec]/15 hover:border-[#ececec]/45 text-[#ececec] font-mono text-[11px] font-bold uppercase tracking-wider transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
+          aria-label={activeMode === 'concept_qa' ? 'Clear Concept Q&A Chat' : 'Start New Run'}
+          title={activeMode === 'concept_qa' ? 'Clear Chat' : 'Start New Run'}
+          className="inline-flex items-center justify-center w-9 h-9 bg-transparent border border-[#ececec]/15 hover:border-[#ececec]/45 text-[#ececec] transition-colors duration-150 shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
         >
-          {activeMode === 'concept_qa' ? 'Clear Chat' : 'Start New Run'}
+          <RotateCcw className="w-4 h-4" aria-hidden="true" />
         </button>
       </header>
 
@@ -399,6 +402,7 @@ export default function App() {
           messages={currentMessages}
           turnCount={currentRun.turnCount}
           hintCount={currentRun.hintCount}
+          clarificationUsed={currentRun.clarificationUsed}
           isRunComplete={activeMode !== 'concept_qa' && currentRun.isRunComplete}
           isLoading={isLoading}
           input={input}

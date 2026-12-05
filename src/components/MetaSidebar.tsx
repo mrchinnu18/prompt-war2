@@ -69,7 +69,7 @@ export function MetaSidebar({
           </>
         ) : (
           <>
-            {/* Session Stats — Live Turn & Hints Badges */}
+            {/* Session Stats — Read-Only Turn & Hints Counters */}
             <section aria-labelledby="session-stats-heading" aria-live="polite">
               <h3
                 id="session-stats-heading"
@@ -80,7 +80,7 @@ export function MetaSidebar({
 
               <div className="mt-3 pt-3 border-t border-[#ececec]/10 flex items-baseline justify-between gap-2">
                 <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#ececec]/60">
-                  Turn:
+                  Turns:
                 </span>
                 <span className="font-mono text-2xl font-bold tabular-nums text-[#ececec]">
                   {turnCount} / {MAX_TURNS}
@@ -90,15 +90,15 @@ export function MetaSidebar({
               <div className="mt-3 pt-3 border-t border-[#ececec]/10">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#ececec]/60">
-                    Hints Used:
+                    Hints:
                   </span>
                   <span className="font-mono text-2xl font-bold tabular-nums text-[#ececec]">
-                    {hintCount} / {MAX_HINTS}
+                    {hintCount} / {clarificationUsed ? 1 : MAX_HINTS}
                   </span>
                 </div>
                 {clarificationUsed && (
                   <p className="mt-1.5 font-mono text-[10px] leading-snug text-[#3b82f6]">
-                    Clarifying question used (max 1 hint this run)
+                    Turn 1 clarification used (hint cap set to 1)
                   </p>
                 )}
               </div>

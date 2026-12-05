@@ -5,6 +5,7 @@ interface SummaryCardProps {
   summary: RunSummary;
   turnCount: number;
   hintCount: number;
+  clarificationUsed: boolean;
   onStartNewRun: () => void;
 }
 
@@ -39,11 +40,13 @@ export function SummaryCard({
   summary,
   turnCount,
   hintCount,
+  clarificationUsed,
   onStartNewRun,
 }: SummaryCardProps) {
   const { Icon, container, iconColor, caption } = getLabelPresentation(
     summary.understandingLabel
   );
+  const effectiveMaxHints = clarificationUsed ? 1 : MAX_HINTS;
 
   return (
     <section
@@ -63,7 +66,7 @@ export function SummaryCard({
           </h3>
         </div>
         <div className="font-mono text-xs tabular-nums text-[#ececec]/60">
-          Turns: {turnCount} / {MAX_TURNS} · Hints: {hintCount} / {MAX_HINTS}
+          Turns: {turnCount} / {MAX_TURNS} · Hints: {hintCount} / {effectiveMaxHints}
         </div>
       </div>
 

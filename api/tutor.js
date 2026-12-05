@@ -954,6 +954,24 @@ async function processTutorRequest(body) {
   );
   const forceReveal = Boolean(body.forceReveal);
 
+  // Hard server-side lock: no additional turns permitted once 3 turns have been used
+  if (safeTurnCount >= MAX_TURNS) {
+    return {
+      action: 'reveal',
+      message: trace.workedSolutionText,
+      understandingLabel: 'Getting Started',
+      summaryExplanation:
+        'All 3 turns for this run have been used, so the worked Binary Search solution is shown for review.',
+      nextStep:
+        'Click Start New Run to reset all counters and practice tracing Binary Search from Turn 1.',
+      nextTurnCount: MAX_TURNS,
+      nextHintCount: safeHintCount,
+      nextClarificationUsed: safeClarificationUsed,
+      isRunComplete: true,
+      isFallback: false,
+    };
+  }
+
   // Every submitted turn — including Show Solution button click — consumes 1 turn (max 3)
   const nextTurn = Math.min(MAX_TURNS, safeTurnCount + 1);
 
