@@ -1,0 +1,265 @@
+import { useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  MAX_TURNS,
+  TARGET_VALUE,
+  type ChatMessage,
+  type RunSummary,
+  type TutorAction,
+} from '../lib/binarySearchDomain';
+import { SummaryCard } from './SummaryCard';
+
+interface TutorWorkspaceProps {
+  messages: ChatMessage[];
+  turnCount: number;
+  hintCount: number;
+  isRunComplete: boolean;
+  isLoading: boolean;
+  input: string;
+  error: string | null;
+  summary: RunSummary | null;
+  onInputChange: (value: string) => void;
+  onSubmitMessage: () => void;
+  onShowSolution: () => void;
+  onStartNewRun: () => void;
+}
+
+function getTutorActionLabel(msg: ChatMessage): string {
+  const action: TutorAction | undefined = msg.action;
+  switch (action) {
+    case 'clarify':
+      return 'Clarifying Question';
+    case 'hint':
+      return msg.hintNumber ? `Hint ${msg.hintNumber}` : 'Targeted Hint';
+    case 'redirect':
+      return 'Refocus';
+    case 'correct':
+      return 'Trace Verified';
+    case 'reveal':
+      return 'Worked Solution';
+    default:
+      return 'Guidance';
+  }
+}
+
+export function TutorWorkspace({
+  messages,
+  turnCount,
+  hintCount,
+  isRunComplete,
+  isLoading,
+  input,
+  error,
+  summary,
+  onInputChange,
+  onSubmitMessage,
+  onShowSolution,
+  onStartNewRun,
+}: TutorWorkspaceProps) {
+  const feedEndRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isLoading, summary]);
+
+  const handleFormSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (isRunComplete || isLoading) return;
+    onSubmitMessage();
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (!isRunComplete && !isLoading) {
+        onSubmitMessage();
+      }
+    }
+  };
+
+  return (
+    <main className="workspace-grid-bg flex flex-col min-h-[520px] lg:h-full lg:min-h-0">
+      {/* Scrollable Chat Area */}
+      <div
+        className="flex-1 overflow-y-auto px-6 sm:px-10 lg:px-12 py-8 sm:py-10 flex flex-col"
+        role="log"
+        aria-live="polite"
+        aria-label="Tutor conversation feed"
+      >
+        {messages.length === 0 ? (
+          <div className="mt-auto max-w-2xl space-y-6">
+            <div>
+              <span className="block font-mono text-[10px] uppercase tracking-[0.15em] text-[#3b82f6] mb-3">
+                Turn 1 of {MAX_TURNS}
+              </span>
+              <h1 className="font-display text-4xl sm:text-5xl xl:text-[3.75rem] font-extrabold uppercase tracking-[-0.04em] leading-[0.9] text-[#ececec] text-balance mb-5">
+                The Trace Begins.
+              </h1>
+              <p className="text-base sm:text-[1.05rem] leading-relaxed text-[#ececec]/88 max-w-xl">
+                Walk through your Binary Search trace for target{' '}
+                <span className="font-mono font-bold text-[#ececec]">{TARGET_VALUE}</span>.
+                Rather than giving away the answer right away, I will read your reasoning
+                and guide you with targeted hints if anything is off.
+              </p>
+            </div>
+
+            <div className="bg-[#3b82f6] px-4 py-3.5 text-[#0c0c0e] text-xs sm:text-[0.82rem] font-bold leading-relaxed">
+              TIP: Write out your starting low and high, each mid index and array value,
+              bound updates, final index, and total middle elements inspected.
+            </div>
+          </div>
+        ) : (
+          <div className="max-w-2xl w-full mx-auto space-y-6 my-auto pt-2">
+            {messages.map((msg) => {
+              const isLearner = msg.role === 'learner';
+
+              if (isLearner) {
+                return (
+                  <div key={msg.id} className="flex flex-col items-end">
+                    <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.15em] text-[#ececec]/50 tabular-nums">
+                      You{msg.turnNumber ? ` · Turn ${msg.turnNumber}` : ''}
+                    </div>
+                    <div className="max-w-[88%] bg-[#ececec] text-[#0c0c0e] px-4 py-3.5 text-sm leading-relaxed whitespace-pre-wrap break-words font-medium">
+                      {msg.isEmptySubmission ? (
+                        <span className="italic opacity-65">
+                          (Empty response submitted)
+                        </span>
+                      ) : (
+                        msg.content
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              const actionLabel = getTutorActionLabel(msg);
+
+              return (
+                <div key={msg.id} className="flex flex-col items-start">
+                  <div className="mb-1.5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.15em]">
+                    <span className="text-[#ececec]/60">AI Tutor</span>
+                    <span className="text-[#ececec]/30" aria-hidden="true">
+                      ·
+                    </span>
+                    <span
+                      className={
+                        msg.action === 'correct'
+                          ? 'text-emerald-400 font-bold'
+                          : msg.action === 'hint'
+                          ? 'text-[#3b82f6] font-bold'
+                          : msg.action === 'reveal'
+                          ? 'text-amber-400 font-bold'
+                          : 'text-[#ececec]/70'
+                      }
+                    >
+                      {actionLabel}
+                    </span>
+                    {msg.isFallback && (
+                      <>
+                        <span className="text-[#ececec]/30" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-[#ececec]/50">Fallback Mode</span>
+                      </>
+                    )}
+                  </div>
+                  <div className="max-w-[94%] bg-[#16161a] border border-[#ececec]/15 px-5 py-4 text-sm leading-relaxed text-[#ececec]/90 whitespace-pre-wrap break-words">
+                    {msg.content}
+                  </div>
+                </div>
+              );
+            })}
+
+            {isLoading && (
+              <div className="flex flex-col items-start" role="status">
+                <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.15em] text-[#3b82f6]">
+                  AI Tutor
+                </div>
+                <div className="bg-[#16161a] border border-[#ececec]/15 px-5 py-3.5 text-sm text-[#ececec]/70 flex items-center gap-2.5">
+                  <span>Reviewing your Binary Search trace</span>
+                  <span className="inline-flex gap-1" aria-hidden="true">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#3b82f6] animate-bounce [animation-delay:-0.2s]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#3b82f6] animate-bounce [animation-delay:-0.1s]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#3b82f6] animate-bounce" />
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <div
+                role="alert"
+                className="bg-red-500/10 border border-red-400/40 px-4 py-3 text-sm text-red-200"
+              >
+                {error}
+              </div>
+            )}
+
+            {isRunComplete && summary && (
+              <div className="pt-2">
+                <SummaryCard
+                  summary={summary}
+                  turnCount={turnCount}
+                  hintCount={hintCount}
+                  onStartNewRun={onStartNewRun}
+                />
+              </div>
+            )}
+          </div>
+        )}
+        <div ref={feedEndRef} />
+      </div>
+
+      {/* Pinned Input Box */}
+      <div className="shrink-0 bg-[#16161a] border-t border-[#ececec]/10 p-5 sm:p-6">
+        <form onSubmit={handleFormSubmit} className="space-y-4">
+          <label htmlFor="trace-input" className="sr-only">
+            Enter your Binary Search trace explanation
+          </label>
+          <textarea
+            id="trace-input"
+            ref={textareaRef}
+            rows={3}
+            value={input}
+            onChange={(e) => onInputChange(e.target.value)}
+            onKeyDown={handleKeyDown}
+            disabled={isRunComplete || isLoading}
+            placeholder={
+              isRunComplete
+                ? 'This run is complete. Click "Start New Run" to practice again.'
+                : 'Write your step-by-step Binary Search trace (e.g., low = 0, high = 8, Iter 1: mid = ...)'
+            }
+            className="w-full resize-none rounded bg-black/25 border border-[#ececec]/12 px-4 py-3 text-sm leading-relaxed text-[#ececec] placeholder:text-[#ececec]/35 focus:border-[#3b82f6] focus:outline-none disabled:opacity-45 disabled:cursor-not-allowed transition-colors duration-150"
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#ececec]/50">
+              {isRunComplete
+                ? 'Run complete · Inputs locked'
+                : 'Press Enter to send · Shift+Enter for new line'}
+            </span>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onShowSolution}
+                disabled={isRunComplete || isLoading}
+                className="px-4 py-2.5 bg-transparent border border-[#ececec]/15 hover:border-[#ececec]/40 text-[#ececec] font-mono text-xs font-bold uppercase tracking-wider transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
+              >
+                Show Solution
+              </button>
+
+              <button
+                type="submit"
+                disabled={isRunComplete || isLoading}
+                className="px-5 py-2.5 bg-[#ececec] hover:bg-white text-[#0c0c0e] font-mono text-xs font-bold uppercase tracking-wider transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
+              >
+                Send Trace
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </main>
+  );
+}
