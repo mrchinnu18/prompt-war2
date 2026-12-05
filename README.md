@@ -94,16 +94,24 @@ Each practice run allows up to **3 learner turns**, up to **2 progressive hints*
 
 ---
 
+## Application Modes (Isolated Tab State)
+
+1. **Official Practice (Default on Load)**: Loads immediately with zero extra clicks on `[3, 8, 12, 17, 23, 31, 38, 42, 56]` (0-indexed), Target `31`, and all 5 checkpoints, persisted in `localStorage`.
+2. **Custom Practice**: Lets learners pick a Concept Card extension (such as an absent target `25`) or enter any 2–15 strictly ascending distinct integers and target integer; `/api/tutor.js` dynamically computes the exact trace and enforces the identical 3-turn, 2-hint, 1-clarification flow.
+3. **Concept & Rules Reference**: A strictly grounded Binary Search Concept Card Clarifier that answers questions about sorted preconditions, `mid = floor((low + high) / 2)`, `O(log n)` time, `O(1)` iterative space, and `low > high` termination while redirecting unrelated topics back to Binary Search.
+
+---
+
 ## State Enforcement Logic
 
-- **Client Persistence (`localStorage`)**: `App.tsx` tracks `turnCount` (max `3`), `hintCount` (max `2`), `clarificationUsed` (max `1`), `isRunComplete`, `messages`, and `summaryData` in React state and syncs them to `localStorage` via `useEffect`, preserving active runs across refreshes. Clicking **Start New Run** removes the `localStorage` key and resets all state cleanly.
-- **Turn Consumption**: Every submitted learner message—including empty, off-topic, or prompt-injection messages—increments `turnCount` by `1` without counting as a hint.
+- **Client Persistence (`localStorage`) & Tab Isolation**: `App.tsx` keeps Official Practice, Custom Practice, and Concept & Rules completely isolated so counters never leak across modes. Official Practice persists `turnCount`, `hintCount`, `clarificationUsed`, `isRunComplete`, `messages`, and `summaryData` in `localStorage`. Clicking **Start New Run** removes the `localStorage` key and resets all state cleanly.
+- **Turn Consumption**: Every submitted learner message—including empty, off-topic, prompt-injection attempts, and **Show Solution**—increments `turnCount` by `1` (max `3`) without counting as a hint.
 - **Partial Answers**: Partial traces are treated as incorrect for flow and receive a targeted progressive `hint`.
 - **Neutral Clarifying Question**: Permitted only on **Turn 1** when essential steps are missing; contains zero clues, does not lower the final Understanding Label, and caps total hints for that run at `1` instead of `2`.
-- **Show Solution**: Clicking **Show Solution** (`forceReveal: true`) or typing `"Show me the answer"` (non-injection) immediately reveals the worked solution, assigns **Getting Started**, and ends the run.
-- **Turn 3 Auto-Reveal**: If the trace is still not fully correct after Turn 3, the backend automatically forces `action: "reveal"`, presents the worked solution, assigns **Getting Started**, and ends the run.
+- **Show Solution**: Clicking **Show Solution** (`forceReveal: true`) or typing `"Show me the answer"` (non-injection) counts as the current learner turn (`turnCount + 1`), immediately reveals the worked solution without giving hints, disables inputs, assigns **Getting Started**, and ends the run. Prompt-injection attempts never trigger Show Solution and instead receive `action: "redirect"`.
+- **Turn 3 Auto-Reveal**: If the trace is still not fully correct after Turn 3, `/api/tutor.js` forces `action: "reveal"`, presents the worked solution, assigns **Getting Started**, and ends the run.
 - **Understanding Labels** (authoritatively computed on the server):
-  - **Demonstrated Understanding**: Solved with `0` hints used (clarification on Turn 1 does not penalize this label).
+  - **Demonstrated Understanding**: Solved with `0` hints used (Turn 1 neutral clarification does not penalize this label).
   - **Developing**: Solved after `1–2` hints.
   - **Getting Started**: Worked solution was revealed.
 

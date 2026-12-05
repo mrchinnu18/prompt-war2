@@ -1,7 +1,8 @@
 import { useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import { BookOpen, SendHorizontal } from 'lucide-react';
 import {
   MAX_TURNS,
-  TARGET_VALUE,
+  type AppMode,
   type ChatMessage,
   type RunSummary,
   type TutorAction,
@@ -9,6 +10,8 @@ import {
 import { SummaryCard } from './SummaryCard';
 
 interface TutorWorkspaceProps {
+  mode: AppMode;
+  activeTarget: number;
   messages: ChatMessage[];
   turnCount: number;
   hintCount: number;
@@ -23,7 +26,11 @@ interface TutorWorkspaceProps {
   onStartNewRun: () => void;
 }
 
-function getTutorActionLabel(msg: ChatMessage): string {
+function getTutorActionLabel(msg: ChatMessage, mode: AppMode): string {
+  if (mode === 'concept_qa') {
+    return msg.action === 'redirect' ? 'Scope Redirect' : 'Concept Card Answer';
+  }
+
   const action: TutorAction | undefined = msg.action;
   switch (action) {
     case 'clarify':
@@ -42,6 +49,8 @@ function getTutorActionLabel(msg: ChatMessage): string {
 }
 
 export function TutorWorkspace({
+  mode,
+  activeTarget,
   messages,
   turnCount,
   hintCount,
@@ -62,16 +71,19 @@ export function TutorWorkspace({
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading, summary]);
 
+  const isQaMode = mode === 'concept_qa';
+  const inputDisabled = (!isQaMode && isRunComplete) || isLoading;
+
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (isRunComplete || isLoading) return;
+    if (inputDisabled) return;
     onSubmitMessage();
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (!isRunComplete && !isLoading) {
+      if (!inputDisabled) {
         onSubmitMessage();
       }
     }
@@ -87,27 +99,62 @@ export function TutorWorkspace({
         aria-label="Tutor conversation feed"
       >
         {messages.length === 0 ? (
-          <div className="mt-auto max-w-2xl space-y-6">
-            <div>
-              <span className="block font-mono text-[10px] uppercase tracking-[0.15em] text-[#3b82f6] mb-3">
-                Turn 1 of {MAX_TURNS}
-              </span>
-              <h1 className="font-display text-4xl sm:text-5xl xl:text-[3.75rem] font-extrabold uppercase tracking-[-0.04em] leading-[0.9] text-[#ececec] text-balance mb-5">
-                The Trace Begins.
-              </h1>
-              <p className="text-base sm:text-[1.05rem] leading-relaxed text-[#ececec]/88 max-w-xl">
-                Walk through your Binary Search trace for target{' '}
-                <span className="font-mono font-bold text-[#ececec]">{TARGET_VALUE}</span>.
-                Rather than giving away the answer right away, I will read your reasoning
-                and guide you with targeted hints if anything is off.
-              </p>
-            </div>
+          isQaMode ? (
+            <div className="mt-auto max-w-2xl space-y-6">
+              <div>
+                <span className="block font-mono text-[10px] uppercase tracking-[0.15em] text-[#3b82f6] mb-3">
+                  Concept & Rules Reference
+                </span>
+                <h1 className="font-display text-4xl sm:text-5xl xl:text-[3.5rem] font-extrabold uppercase tracking-[-0.04em] leading-[0.9] text-[#ececec] text-balance mb-5">
+                  Concept Card Clarifier.
+                </h1>
+                <p className="text-base sm:text-[1.05rem] leading-relaxed text-[#ececec]/88 max-w-xl">
+                  Ask questions strictly about the supplied Binary Search Concept Card—why
+                  sorted input is needed, how{' '}
+                  <span className="font-mono text-[#ececec]">
+                    mid = floor((low + high) / 2)
+                  </span>{' '}
+                  works, <span className="font-mono text-[#ececec]">O(log n)</span> time,{' '}
+                  <span className="font-mono text-[#ececec]">O(1)</span> space, or{' '}
+                  <span className="font-mono text-[#ececec]">low &gt; high</span>{' '}
+                  termination.
+                </p>
+              </div>
 
-            <div className="bg-[#3b82f6] px-4 py-3.5 text-[#0c0c0e] text-xs sm:text-[0.82rem] font-bold leading-relaxed">
-              TIP: Write out your starting low and high, each mid index and array value,
-              bound updates, final index, and total middle elements inspected.
+              <div className="bg-[#3b82f6] px-4 py-3.5 text-[#0c0c0e] text-xs sm:text-[0.82rem] font-bold leading-relaxed">
+                GROUNDED SCOPE: Pick a starter question on the right or type your own
+                Binary Search question below. Unrelated topics are redirected back to
+                Binary Search.
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="mt-auto max-w-2xl space-y-6">
+              <div>
+                <span className="block font-mono text-[10px] uppercase tracking-[0.15em] text-[#3b82f6] mb-3">
+                  {mode === 'official'
+                    ? `Official Practice · Turn 1 of ${MAX_TURNS}`
+                    : `Custom Practice · Turn 1 of ${MAX_TURNS}`}
+                </span>
+                <h1 className="font-display text-4xl sm:text-5xl xl:text-[3.75rem] font-extrabold uppercase tracking-[-0.04em] leading-[0.9] text-[#ececec] text-balance mb-5">
+                  The Trace Begins.
+                </h1>
+                <p className="text-base sm:text-[1.05rem] leading-relaxed text-[#ececec]/88 max-w-xl">
+                  Walk through your Binary Search trace for target{' '}
+                  <span className="font-mono font-bold text-[#ececec]">
+                    {activeTarget}
+                  </span>
+                  . Rather than giving away the answer right away, I will read your
+                  reasoning and guide you with targeted hints if anything is off.
+                </p>
+              </div>
+
+              <div className="bg-[#3b82f6] px-4 py-3.5 text-[#0c0c0e] text-xs sm:text-[0.82rem] font-bold leading-relaxed">
+                TIP: Write out your starting low and high, each mid index and array value,
+                bound updates, final result (index or low &gt; high), and total middle
+                elements inspected.
+              </div>
+            </div>
+          )
         ) : (
           <div className="max-w-2xl w-full mx-auto space-y-6 my-auto pt-2">
             {messages.map((msg) => {
@@ -132,12 +179,14 @@ export function TutorWorkspace({
                 );
               }
 
-              const actionLabel = getTutorActionLabel(msg);
+              const actionLabel = getTutorActionLabel(msg, mode);
 
               return (
                 <div key={msg.id} className="flex flex-col items-start">
                   <div className="mb-1.5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.15em]">
-                    <span className="text-[#ececec]/60">AI Tutor</span>
+                    <span className="text-[#ececec]/60">
+                      {isQaMode ? 'Concept Clarifier' : 'AI Tutor'}
+                    </span>
                     <span className="text-[#ececec]/30" aria-hidden="true">
                       ·
                     </span>
@@ -149,6 +198,8 @@ export function TutorWorkspace({
                           ? 'text-[#3b82f6] font-bold'
                           : msg.action === 'reveal'
                           ? 'text-amber-400 font-bold'
+                          : msg.action === 'clarify' && isQaMode
+                          ? 'text-[#3b82f6] font-bold'
                           : 'text-[#ececec]/70'
                       }
                     >
@@ -173,10 +224,14 @@ export function TutorWorkspace({
             {isLoading && (
               <div className="flex flex-col items-start" role="status">
                 <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.15em] text-[#3b82f6]">
-                  AI Tutor
+                  {isQaMode ? 'Concept Clarifier' : 'AI Tutor'}
                 </div>
                 <div className="bg-[#16161a] border border-[#ececec]/15 px-5 py-3.5 text-sm text-[#ececec]/70 flex items-center gap-2.5">
-                  <span>Reviewing your Binary Search trace</span>
+                  <span>
+                    {isQaMode
+                      ? 'Checking the Binary Search Concept Card'
+                      : 'Reviewing your Binary Search trace'}
+                  </span>
                   <span className="inline-flex gap-1" aria-hidden="true">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#3b82f6] animate-bounce [animation-delay:-0.2s]" />
                     <span className="w-1.5 h-1.5 rounded-full bg-[#3b82f6] animate-bounce [animation-delay:-0.1s]" />
@@ -195,7 +250,7 @@ export function TutorWorkspace({
               </div>
             )}
 
-            {isRunComplete && summary && (
+            {!isQaMode && isRunComplete && summary && (
               <div className="pt-2">
                 <SummaryCard
                   summary={summary}
@@ -214,7 +269,9 @@ export function TutorWorkspace({
       <div className="shrink-0 bg-[#16161a] border-t border-[#ececec]/10 p-5 sm:p-6">
         <form onSubmit={handleFormSubmit} className="space-y-4">
           <label htmlFor="trace-input" className="sr-only">
-            Enter your Binary Search trace explanation
+            {isQaMode
+              ? 'Ask a question about the Binary Search Concept Card'
+              : 'Enter your Binary Search trace explanation'}
           </label>
           <textarea
             id="trace-input"
@@ -223,9 +280,11 @@ export function TutorWorkspace({
             value={input}
             onChange={(e) => onInputChange(e.target.value)}
             onKeyDown={handleKeyDown}
-            disabled={isRunComplete || isLoading}
+            disabled={inputDisabled}
             placeholder={
-              isRunComplete
+              isQaMode
+                ? 'Ask a question strictly about the Binary Search Concept Card (e.g., Why O(log n) time?)'
+                : isRunComplete
                 ? 'This run is complete. Click "Start New Run" to practice again.'
                 : 'Write your step-by-step Binary Search trace (e.g., low = 0, high = 8, Iter 1: mid = ...)'
             }
@@ -234,27 +293,31 @@ export function TutorWorkspace({
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#ececec]/50">
-              {isRunComplete
+              {!isQaMode && isRunComplete
                 ? 'Run complete · Inputs locked'
                 : 'Press Enter to send · Shift+Enter for new line'}
             </span>
 
             <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={onShowSolution}
-                disabled={isRunComplete || isLoading}
-                className="px-4 py-2.5 bg-transparent border border-[#ececec]/15 hover:border-[#ececec]/40 text-[#ececec] font-mono text-xs font-bold uppercase tracking-wider transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
-              >
-                Show Solution
-              </button>
+              {!isQaMode && (
+                <button
+                  type="button"
+                  onClick={onShowSolution}
+                  disabled={inputDisabled}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-500/10 border border-amber-400/50 hover:bg-amber-500/20 hover:border-amber-400 text-amber-200 font-mono text-xs font-bold uppercase tracking-wider transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+                >
+                  <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                  Show Solution
+                </button>
+              )}
 
               <button
                 type="submit"
-                disabled={isRunComplete || isLoading}
-                className="px-5 py-2.5 bg-[#ececec] hover:bg-white text-[#0c0c0e] font-mono text-xs font-bold uppercase tracking-wider transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
+                disabled={inputDisabled}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#ececec] hover:bg-white text-[#0c0c0e] font-mono text-xs font-bold uppercase tracking-wider transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
               >
-                Send Trace
+                <SendHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                {isQaMode ? 'Ask Question' : 'Send'}
               </button>
             </div>
           </div>

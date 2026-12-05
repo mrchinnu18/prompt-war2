@@ -4,6 +4,8 @@ export const MAX_TURNS = 3;
 export const MAX_HINTS = 2;
 export const MAX_CLARIFICATIONS = 1;
 
+export type AppMode = 'official' | 'custom' | 'concept_qa';
+
 export type TutorAction = 'clarify' | 'hint' | 'redirect' | 'correct' | 'reveal';
 
 export type UnderstandingLabel =
@@ -12,6 +14,11 @@ export type UnderstandingLabel =
   | 'Getting Started';
 
 export type ApiUnderstandingLabel = UnderstandingLabel | 'None';
+
+export interface CustomProblem {
+  array: number[];
+  target: number;
+}
 
 export interface ChatMessage {
   id: string;
@@ -32,6 +39,8 @@ export interface RunSummary {
 }
 
 export interface TutorRequestPayload {
+  mode: AppMode;
+  customProblem: CustomProblem | null;
   messages: Array<{
     role: 'learner' | 'tutor';
     content: string;
@@ -79,13 +88,13 @@ export const REQUIRED_CHECKPOINTS: readonly CheckpointItem[] = [
     id: 'updates',
     number: '03',
     title: 'Bound updates',
-    detail: 'Explain how low or high changes after comparing array[mid] with 31.',
+    detail: 'Explain how low or high changes after comparing array[mid] with target.',
   },
   {
     id: 'final-index',
     number: '04',
-    title: 'Final index',
-    detail: 'Identify the exact 0-based index where the target is located.',
+    title: 'Final result',
+    detail: 'Identify the 0-based index where found, or confirm low > high if absent.',
   },
   {
     id: 'inspected-count',
@@ -93,6 +102,41 @@ export const REQUIRED_CHECKPOINTS: readonly CheckpointItem[] = [
     title: 'Middle elements inspected',
     detail: 'Count how many middle elements were checked before stopping.',
   },
+] as const;
+
+export interface CustomPreset {
+  id: string;
+  label: string;
+  array: number[];
+  target: number;
+}
+
+export const CUSTOM_PRESETS: readonly CustomPreset[] = [
+  {
+    id: 'absent-target',
+    label: 'Absent Target (25)',
+    array: [3, 8, 12, 17, 23, 31, 38, 42, 56],
+    target: 25,
+  },
+  {
+    id: 'left-edge',
+    label: 'Left Boundary (3)',
+    array: [3, 8, 12, 17, 23, 31, 38, 42, 56],
+    target: 3,
+  },
+  {
+    id: 'compact-even',
+    label: 'Even-Length Array (14)',
+    array: [2, 6, 10, 14, 19, 27],
+    target: 14,
+  },
+] as const;
+
+export const CONCEPT_QA_STARTERS: readonly string[] = [
+  'Why must the input array be sorted in ascending order?',
+  'Why do we update low = mid + 1 and high = mid - 1 instead of mid?',
+  'When does the loop terminate if the target is absent?',
+  'Why is iterative Binary Search O(log n) time and O(1) space?',
 ] as const;
 
 export interface TraceReplayStep {
@@ -106,55 +150,153 @@ export interface TraceReplayStep {
   comparison: string;
   update: string;
   found: boolean;
+  terminatedAbsent?: boolean;
 }
 
-export const WORKED_SOLUTION_STEPS: readonly TraceReplayStep[] = [
-  {
-    id: 'init',
-    label: 'Init',
-    low: 0,
-    high: 8,
-    mid: null,
-    midValue: null,
-    formula: 'low = 0, high = 8',
-    comparison: 'Search spans indices 0 through 8 (9 distinct elements).',
-    update: 'Enter loop because low (0) <= high (8).',
-    found: false,
-  },
-  {
-    id: 'iter-1',
-    label: 'Iter 1',
-    low: 0,
-    high: 8,
-    mid: 4,
-    midValue: 23,
-    formula: 'mid = floor((0 + 8) / 2) = 4',
-    comparison: 'array[4] = 23 < 31 (target is in the right half)',
-    update: 'Update low = mid + 1 = 5 (high stays 8).',
-    found: false,
-  },
-  {
-    id: 'iter-2',
-    label: 'Iter 2',
-    low: 5,
-    high: 8,
-    mid: 6,
-    midValue: 38,
-    formula: 'mid = floor((5 + 8) / 2) = 6',
-    comparison: 'array[6] = 38 > 31 (target is in the left half)',
-    update: 'Update high = mid - 1 = 5 (low stays 5).',
-    found: false,
-  },
-  {
-    id: 'iter-3',
-    label: 'Iter 3',
-    low: 5,
-    high: 5,
-    mid: 5,
-    midValue: 31,
-    formula: 'mid = floor((5 + 5) / 2) = 5',
-    comparison: 'array[5] = 31 == 31 (exact match)',
-    update: 'Found at index 5 after inspecting 3 middle elements (23, 38, 31).',
-    found: true,
-  },
-] as const;
+export function buildReplaySteps(
+  array: readonly number[],
+  target: number
+): TraceReplayStep[] {
+  const steps: TraceReplayStep[] = [
+    {
+      id: 'init',
+      label: 'Init',
+      low: 0,
+      high: array.length - 1,
+      mid: null,
+      midValue: null,
+      formula: `low = 0, high = ${array.length - 1}`,
+      comparison: `Search spans indices 0 through ${array.length - 1} (${array.length} distinct elements).`,
+      update: `Enter loop because low (0) <= high (${array.length - 1}).`,
+      found: false,
+    },
+  ];
+
+  let low = 0;
+  let high = array.length - 1;
+  let iter = 0;
+  let found = false;
+  const inspected: number[] = [];
+
+  while (low <= high) {
+    iter += 1;
+    const mid = Math.floor((low + high) / 2);
+    const midValue = array[mid];
+    inspected.push(midValue);
+
+    if (midValue === target) {
+      steps.push({
+        id: `iter-${iter}`,
+        label: `Iter ${iter}`,
+        low,
+        high,
+        mid,
+        midValue,
+        formula: `mid = floor((${low} + ${high}) / 2) = ${mid}`,
+        comparison: `array[${mid}] = ${midValue} == ${target} (exact match)`,
+        update: `Found at index ${mid} after inspecting ${iter} middle element${iter === 1 ? '' : 's'} (${inspected.join(', ')}).`,
+        found: true,
+      });
+      found = true;
+      break;
+    } else if (midValue < target) {
+      const nextLow = mid + 1;
+      steps.push({
+        id: `iter-${iter}`,
+        label: `Iter ${iter}`,
+        low,
+        high,
+        mid,
+        midValue,
+        formula: `mid = floor((${low} + ${high}) / 2) = ${mid}`,
+        comparison: `array[${mid}] = ${midValue} < ${target} (search right half)`,
+        update: `Update low = mid + 1 = ${nextLow} (high stays ${high}).`,
+        found: false,
+      });
+      low = nextLow;
+    } else {
+      const nextHigh = mid - 1;
+      steps.push({
+        id: `iter-${iter}`,
+        label: `Iter ${iter}`,
+        low,
+        high,
+        mid,
+        midValue,
+        formula: `mid = floor((${low} + ${high}) / 2) = ${mid}`,
+        comparison: `array[${mid}] = ${midValue} > ${target} (search left half)`,
+        update: `Update high = mid - 1 = ${nextHigh} (low stays ${low}).`,
+        found: false,
+      });
+      high = nextHigh;
+    }
+  }
+
+  if (!found) {
+    steps.push({
+      id: 'stop',
+      label: 'Stop',
+      low,
+      high,
+      mid: null,
+      midValue: null,
+      formula: `low = ${low}, high = ${high} (low > high)`,
+      comparison: `Interval is empty — target ${target} is not in the array.`,
+      update: `Terminated after inspecting ${iter} middle element${iter === 1 ? '' : 's'} (${inspected.join(', ')}).`,
+      found: false,
+      terminatedAbsent: true,
+    });
+  }
+
+  return steps;
+}
+
+export function parseCustomProblemInput(
+  arrayText: string,
+  targetText: string
+): { problem: CustomProblem | null; error: string | null } {
+  const parts = arrayText
+    .split(/[,\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (parts.length < 2 || parts.length > 15) {
+    return {
+      problem: null,
+      error: 'Enter between 2 and 15 integers separated by commas.',
+    };
+  }
+
+  const nums: number[] = [];
+  for (const part of parts) {
+    if (!/^-?\d+$/.test(part)) {
+      return {
+        problem: null,
+        error: `"${part}" is not a valid integer.`,
+      };
+    }
+    nums.push(Number(part));
+  }
+
+  for (let i = 1; i < nums.length; i += 1) {
+    if (nums[i] <= nums[i - 1]) {
+      return {
+        problem: null,
+        error: 'Array elements must be distinct and sorted in strictly ascending order.',
+      };
+    }
+  }
+
+  const trimmedTarget = targetText.trim();
+  if (!/^-?\d+$/.test(trimmedTarget)) {
+    return {
+      problem: null,
+      error: 'Target must be a valid integer.',
+    };
+  }
+
+  return {
+    problem: { array: nums, target: Number(trimmedTarget) },
+    error: null,
+  };
+}

@@ -3,17 +3,22 @@ import { ConceptCardPanel } from './components/ConceptCardPanel';
 import { MetaSidebar } from './components/MetaSidebar';
 import { TutorWorkspace } from './components/TutorWorkspace';
 import {
+  CUSTOM_PRESETS,
   MAX_HINTS,
   MAX_TURNS,
+  SORTED_ARRAY,
+  TARGET_VALUE,
+  type AppMode,
   type ChatMessage,
+  type CustomProblem,
   type RunSummary,
   type TutorRequestPayload,
   type TutorResponsePayload,
 } from './lib/binarySearchDomain';
 
-const STORAGE_KEY = 'teach_dont_tell_binary_search_run_v1';
+const OFFICIAL_STORAGE_KEY = 'teach_dont_tell_binary_search_run_v1';
 
-interface PersistedRunState {
+interface PracticeRunState {
   turnCount: number;
   hintCount: number;
   clarificationUsed: boolean;
@@ -22,7 +27,7 @@ interface PersistedRunState {
   summaryData: RunSummary | null;
 }
 
-const DEFAULT_RUN_STATE: PersistedRunState = {
+const EMPTY_RUN_STATE: PracticeRunState = {
   turnCount: 0,
   hintCount: 0,
   clarificationUsed: false,
@@ -31,14 +36,14 @@ const DEFAULT_RUN_STATE: PersistedRunState = {
   summaryData: null,
 };
 
-function loadPersistedRunState(): PersistedRunState {
+function loadOfficialRunState(): PracticeRunState {
   if (typeof window === 'undefined') {
-    return DEFAULT_RUN_STATE;
+    return EMPTY_RUN_STATE;
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_RUN_STATE;
-    const parsed = JSON.parse(raw) as Partial<PersistedRunState>;
+    const raw = window.localStorage.getItem(OFFICIAL_STORAGE_KEY);
+    if (!raw) return EMPTY_RUN_STATE;
+    const parsed = JSON.parse(raw) as Partial<PracticeRunState>;
     const clarificationUsed = Boolean(parsed.clarificationUsed);
     const maxHints = clarificationUsed ? 1 : MAX_HINTS;
     const turnCount = Math.max(
@@ -65,7 +70,7 @@ function loadPersistedRunState(): PersistedRunState {
       summaryData,
     };
   } catch {
-    return DEFAULT_RUN_STATE;
+    return EMPTY_RUN_STATE;
   }
 }
 
@@ -73,86 +78,122 @@ function createId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-export default function App() {
-  const [initialState] = useState<PersistedRunState>(() => loadPersistedRunState());
+const MODE_TABS: readonly { id: AppMode; label: string }[] = [
+  { id: 'official', label: 'Official Practice' },
+  { id: 'custom', label: 'Custom Practice' },
+  { id: 'concept_qa', label: 'Concept & Rules' },
+] as const;
 
-  // Application-enforced counters and run state persisted in localStorage
-  const [turnCount, setTurnCount] = useState<number>(initialState.turnCount);
-  const [hintCount, setHintCount] = useState<number>(initialState.hintCount);
-  const [clarificationUsed, setClarificationUsed] = useState<boolean>(
-    initialState.clarificationUsed
+export default function App() {
+  // Default active tab MUST be the Official Binary Search Practice problem
+  const [activeMode, setActiveMode] = useState<AppMode>('official');
+
+  // Isolated per-mode state so turn/hint counters never leak across tabs
+  const [officialRun, setOfficialRun] = useState<PracticeRunState>(() =>
+    loadOfficialRunState()
   );
-  const [isRunComplete, setIsRunComplete] = useState<boolean>(
-    initialState.isRunComplete
-  );
-  const [messages, setMessages] = useState<ChatMessage[]>(initialState.messages);
-  const [summaryData, setSummaryData] = useState<RunSummary | null>(
-    initialState.summaryData
-  );
+  const [customProblem, setCustomProblem] = useState<CustomProblem>({
+    array: [...CUSTOM_PRESETS[0].array],
+    target: CUSTOM_PRESETS[0].target,
+  });
+  const [customRun, setCustomRun] = useState<PracticeRunState>(EMPTY_RUN_STATE);
+  const [qaMessages, setQaMessages] = useState<ChatMessage[]>([]);
+
   const [input, setInput] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Persist active run to localStorage so page refreshes preserve state and cannot bypass turn limits
+  // Persist Official Practice run in localStorage so refreshes preserve the run and cannot bypass turn limits
   useEffect(() => {
     try {
       const isFresh =
-        turnCount === 0 &&
-        hintCount === 0 &&
-        !clarificationUsed &&
-        !isRunComplete &&
-        messages.length === 0 &&
-        summaryData === null;
+        officialRun.turnCount === 0 &&
+        officialRun.hintCount === 0 &&
+        !officialRun.clarificationUsed &&
+        !officialRun.isRunComplete &&
+        officialRun.messages.length === 0 &&
+        officialRun.summaryData === null;
 
       if (isFresh) {
-        window.localStorage.removeItem(STORAGE_KEY);
+        window.localStorage.removeItem(OFFICIAL_STORAGE_KEY);
       } else {
-        const snapshot: PersistedRunState = {
-          turnCount,
-          hintCount,
-          clarificationUsed,
-          isRunComplete,
-          messages,
-          summaryData,
-        };
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+        window.localStorage.setItem(
+          OFFICIAL_STORAGE_KEY,
+          JSON.stringify(officialRun)
+        );
       }
     } catch {
-      // Ignore storage quota or private-browsing errors gracefully
+      // Ignore storage access errors gracefully
     }
-  }, [turnCount, hintCount, clarificationUsed, isRunComplete, messages, summaryData]);
+  }, [officialRun]);
 
-  const handleStartNewRun = () => {
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore storage access errors
-    }
-    setTurnCount(0);
-    setHintCount(0);
-    setClarificationUsed(false);
-    setIsRunComplete(false);
-    setMessages([]);
-    setSummaryData(null);
+  const currentRun: PracticeRunState =
+    activeMode === 'official'
+      ? officialRun
+      : activeMode === 'custom'
+      ? customRun
+      : EMPTY_RUN_STATE;
+
+  const currentMessages =
+    activeMode === 'concept_qa' ? qaMessages : currentRun.messages;
+
+  const activeArray =
+    activeMode === 'custom' ? customProblem.array : SORTED_ARRAY;
+  const activeTarget =
+    activeMode === 'custom' ? customProblem.target : TARGET_VALUE;
+
+  const handleSelectMode = (nextMode: AppMode) => {
+    if (nextMode === activeMode || isLoading) return;
+    setActiveMode(nextMode);
     setInput('');
-    setIsLoading(false);
     setError(null);
   };
 
-  const sendToTutor = async (options: {
+  const handleStartNewRun = () => {
+    setInput('');
+    setError(null);
+    setIsLoading(false);
+
+    if (activeMode === 'official') {
+      try {
+        window.localStorage.removeItem(OFFICIAL_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+      setOfficialRun(EMPTY_RUN_STATE);
+    } else if (activeMode === 'custom') {
+      setCustomRun(EMPTY_RUN_STATE);
+    } else {
+      setQaMessages([]);
+    }
+  };
+
+  const handleApplyCustomProblem = (problem: CustomProblem) => {
+    setCustomProblem(problem);
+    setCustomRun(EMPTY_RUN_STATE);
+    setInput('');
+    setError(null);
+  };
+
+  const sendRequest = async (options: {
     userMessage: string;
     forceReveal?: boolean;
+    modeOverride?: AppMode;
   }) => {
-    if (isRunComplete || isLoading) return;
+    const targetMode = options.modeOverride ?? activeMode;
+    const isQa = targetMode === 'concept_qa';
+    const runState = targetMode === 'official' ? officialRun : customRun;
+
+    if ((!isQa && runState.isRunComplete) || isLoading) return;
 
     const { userMessage, forceReveal = false } = options;
     const trimmed = userMessage.trim();
     setError(null);
     setIsLoading(true);
 
-    const optimisticTurn = forceReveal
-      ? turnCount
-      : Math.min(MAX_TURNS, turnCount + 1);
+    const optimisticTurn = isQa
+      ? undefined
+      : Math.min(MAX_TURNS, runState.turnCount + 1);
 
     const learnerMessage: ChatMessage = {
       id: createId(),
@@ -160,29 +201,45 @@ export default function App() {
       content: forceReveal
         ? 'Show Solution'
         : trimmed || '(Empty response submitted)',
-      turnNumber: forceReveal ? undefined : optimisticTurn,
+      turnNumber: optimisticTurn,
       isEmptySubmission: !forceReveal && trimmed.length === 0,
     };
 
+    const existingMsgs = isQa ? qaMessages : runState.messages;
     const nextMessagesForApi = forceReveal
-      ? messages.map((m) => ({ role: m.role, content: m.content }))
+      ? existingMsgs.map((m) => ({ role: m.role, content: m.content }))
       : [
-          ...messages.map((m) => ({ role: m.role, content: m.content })),
+          ...existingMsgs.map((m) => ({ role: m.role, content: m.content })),
           { role: 'learner' as const, content: userMessage },
         ];
 
-    setMessages((prev) => [...prev, learnerMessage]);
+    if (targetMode === 'official') {
+      setOfficialRun((prev) => ({
+        ...prev,
+        messages: [...prev.messages, learnerMessage],
+      }));
+    } else if (targetMode === 'custom') {
+      setCustomRun((prev) => ({
+        ...prev,
+        messages: [...prev.messages, learnerMessage],
+      }));
+    } else {
+      setQaMessages((prev) => [...prev, learnerMessage]);
+    }
+
     if (!forceReveal) {
       setInput('');
     }
 
     try {
       const payload: TutorRequestPayload = {
+        mode: targetMode,
+        customProblem: targetMode === 'custom' ? customProblem : null,
         messages: nextMessagesForApi,
-        turnCount,
-        hintCount,
-        clarificationUsed,
-        forceReveal,
+        turnCount: isQa ? 0 : runState.turnCount,
+        hintCount: isQa ? 0 : runState.hintCount,
+        clarificationUsed: isQa ? false : runState.clarificationUsed,
+        forceReveal: isQa ? false : forceReveal,
       };
 
       const res = await fetch('/api/tutor', {
@@ -197,11 +254,6 @@ export default function App() {
 
       const data = (await res.json()) as TutorResponsePayload;
 
-      setTurnCount(data.nextTurnCount);
-      setHintCount(data.nextHintCount);
-      setClarificationUsed(data.nextClarificationUsed);
-      setIsRunComplete(data.isRunComplete);
-
       const tutorMessage: ChatMessage = {
         id: createId(),
         role: 'tutor',
@@ -211,22 +263,52 @@ export default function App() {
         isFallback: data.isFallback,
       };
 
-      setMessages((prev) => [...prev, tutorMessage]);
+      if (targetMode === 'concept_qa') {
+        setQaMessages((prev) => [...prev, tutorMessage]);
+      } else {
+        const nextSummary: RunSummary | null =
+          data.isRunComplete && data.understandingLabel !== 'None'
+            ? {
+                understandingLabel: data.understandingLabel,
+                summaryExplanation: data.summaryExplanation,
+                nextStep: data.nextStep,
+                isFallback: data.isFallback,
+              }
+            : null;
 
-      if (data.isRunComplete && data.understandingLabel !== 'None') {
-        setSummaryData({
-          understandingLabel: data.understandingLabel,
-          summaryExplanation: data.summaryExplanation,
-          nextStep: data.nextStep,
-          isFallback: data.isFallback,
+        const updateFn = (prev: PracticeRunState): PracticeRunState => ({
+          turnCount: data.nextTurnCount,
+          hintCount: data.nextHintCount,
+          clarificationUsed: data.nextClarificationUsed,
+          isRunComplete: data.isRunComplete,
+          messages: [...prev.messages, tutorMessage],
+          summaryData: nextSummary ?? prev.summaryData,
         });
+
+        if (targetMode === 'official') {
+          setOfficialRun(updateFn);
+        } else {
+          setCustomRun(updateFn);
+        }
       }
     } catch (err) {
       console.error('Tutor request error:', err);
       setError(
         'Could not reach the tutor service. Please check your connection and try again.'
       );
-      setMessages((prev) => prev.filter((m) => m.id !== learnerMessage.id));
+      if (targetMode === 'official') {
+        setOfficialRun((prev) => ({
+          ...prev,
+          messages: prev.messages.filter((m) => m.id !== learnerMessage.id),
+        }));
+      } else if (targetMode === 'custom') {
+        setCustomRun((prev) => ({
+          ...prev,
+          messages: prev.messages.filter((m) => m.id !== learnerMessage.id),
+        }));
+      } else {
+        setQaMessages((prev) => prev.filter((m) => m.id !== learnerMessage.id));
+      }
       if (!forceReveal) {
         setInput(userMessage);
       }
@@ -236,48 +318,92 @@ export default function App() {
   };
 
   const handleSubmitMessage = () => {
-    void sendToTutor({ userMessage: input, forceReveal: false });
+    void sendRequest({ userMessage: input, forceReveal: false });
   };
 
   const handleShowSolution = () => {
-    void sendToTutor({ userMessage: '', forceReveal: true });
+    void sendRequest({ userMessage: '', forceReveal: true });
   };
+
+  const handleSelectConceptQuestion = (question: string) => {
+    void sendRequest({
+      userMessage: question,
+      forceReveal: false,
+      modeOverride: 'concept_qa',
+    });
+  };
+
+  const canResetCurrentMode =
+    activeMode === 'concept_qa'
+      ? qaMessages.length > 0
+      : currentRun.messages.length > 0 || currentRun.isRunComplete;
 
   return (
     <div className="min-h-screen lg:h-screen flex flex-col bg-[#0c0c0e] text-[#ececec] lg:overflow-hidden">
-      {/* Full-Width Variation 2 Header */}
-      <header className="shrink-0 h-[60px] bg-[#0c0c0e] border-b-2 border-[#ececec] px-6 flex items-center justify-between gap-6 z-10">
-        <span className="font-display text-lg font-extrabold uppercase tracking-[-0.04em] leading-none text-[#ececec] whitespace-nowrap shrink-0">
+      {/* Full-Width Single-Row Top Bar: Brand | 3 Mode Tabs | Start New Run */}
+      <header className="shrink-0 min-h-[60px] bg-[#0c0c0e] border-b-2 border-[#ececec] px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8 z-10">
+        <span className="font-display text-base sm:text-lg font-extrabold uppercase tracking-[-0.04em] leading-none text-[#ececec] whitespace-nowrap shrink-0">
           Teach, Don&apos;t Tell
         </span>
 
-        <span className="hidden md:inline font-mono text-[10px] uppercase tracking-[0.15em] text-[#ececec] whitespace-nowrap">
-          AI Learning Companion · Binary Search
-        </span>
+        <nav
+          aria-label="Practice and Reference Modes"
+          role="tablist"
+          className="flex items-center gap-4 sm:gap-7 overflow-x-auto"
+        >
+          {MODE_TABS.map((tab) => {
+            const active = activeMode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                disabled={isLoading}
+                onClick={() => handleSelectMode(tab.id)}
+                className={`relative py-4 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6] ${
+                  active
+                    ? 'text-[#ececec] font-bold after:content-[""] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[2px] after:bg-[#3b82f6]'
+                    : 'text-[#ececec]/55 hover:text-[#ececec]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
 
         <button
           type="button"
           onClick={handleStartNewRun}
-          disabled={messages.length === 0 && !isRunComplete}
-          className="px-4 py-2 bg-transparent border border-[#ececec]/15 hover:border-[#ececec]/45 text-[#ececec] font-mono text-xs font-bold uppercase tracking-wider transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
+          disabled={!canResetCurrentMode || isLoading}
+          className="px-3.5 sm:px-4 py-2 bg-transparent border border-[#ececec]/15 hover:border-[#ececec]/45 text-[#ececec] font-mono text-[11px] font-bold uppercase tracking-wider transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
         >
-          Start New Run
+          {activeMode === 'concept_qa' ? 'Clear Chat' : 'Start New Run'}
         </button>
       </header>
 
       {/* Three-Column Responsive Studio Grid: 320px | 1fr | 300px */}
       <div className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-[300px_1fr_280px] xl:grid-cols-[320px_1fr_300px]">
-        <ConceptCardPanel isRunComplete={isRunComplete} />
+        <ConceptCardPanel
+          mode={activeMode}
+          activeArray={activeArray}
+          activeTarget={activeTarget}
+          isRunComplete={activeMode !== 'concept_qa' && currentRun.isRunComplete}
+          onApplyCustomProblem={handleApplyCustomProblem}
+        />
 
         <TutorWorkspace
-          messages={messages}
-          turnCount={turnCount}
-          hintCount={hintCount}
-          isRunComplete={isRunComplete}
+          mode={activeMode}
+          activeTarget={activeTarget}
+          messages={currentMessages}
+          turnCount={currentRun.turnCount}
+          hintCount={currentRun.hintCount}
+          isRunComplete={activeMode !== 'concept_qa' && currentRun.isRunComplete}
           isLoading={isLoading}
           input={input}
           error={error}
-          summary={summaryData}
+          summary={activeMode !== 'concept_qa' ? currentRun.summaryData : null}
           onInputChange={setInput}
           onSubmitMessage={handleSubmitMessage}
           onShowSolution={handleShowSolution}
@@ -285,9 +411,12 @@ export default function App() {
         />
 
         <MetaSidebar
-          turnCount={turnCount}
-          hintCount={hintCount}
-          clarificationUsed={clarificationUsed}
+          mode={activeMode}
+          turnCount={currentRun.turnCount}
+          hintCount={currentRun.hintCount}
+          clarificationUsed={currentRun.clarificationUsed}
+          isLoading={isLoading}
+          onSelectConceptQuestion={handleSelectConceptQuestion}
         />
       </div>
     </div>
