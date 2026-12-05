@@ -79,9 +79,9 @@ function createId(): string {
 }
 
 const MODE_TABS: readonly { id: AppMode; label: string }[] = [
-  { id: 'official', label: 'Official Practice' },
-  { id: 'custom', label: 'Custom Practice' },
-  { id: 'concept_qa', label: 'Concept & Rules' },
+  { id: 'official', label: 'Binary Search: Official Practice' },
+  { id: 'custom', label: 'Custom Binary Search' },
+  { id: 'concept_qa', label: 'Other Questions (Concept Q&A)' },
 ] as const;
 
 export default function App() {
@@ -347,9 +347,9 @@ export default function App() {
         </span>
 
         <nav
-          aria-label="Practice and Reference Modes"
+          aria-label="Practice and Reference Sections"
           role="tablist"
-          className="flex items-center gap-4 sm:gap-7 overflow-x-auto"
+          className="flex items-center gap-1.5 p-1 bg-[#16161a] border border-[#ececec]/15 overflow-x-auto"
         >
           {MODE_TABS.map((tab) => {
             const active = activeMode === tab.id;
@@ -361,10 +361,10 @@ export default function App() {
                 aria-selected={active}
                 disabled={isLoading}
                 onClick={() => handleSelectMode(tab.id)}
-                className={`relative py-4 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6] ${
+                className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.08em] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6] ${
                   active
-                    ? 'text-[#ececec] font-bold after:content-[""] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[2px] after:bg-[#3b82f6]'
-                    : 'text-[#ececec]/55 hover:text-[#ececec]'
+                    ? 'bg-[#3b82f6] text-[#0c0c0e] font-bold'
+                    : 'text-[#ececec]/75 hover:text-[#ececec] hover:bg-[#ececec]/8'
                 }`}
               >
                 {tab.label}
@@ -408,6 +408,7 @@ export default function App() {
           onSubmitMessage={handleSubmitMessage}
           onShowSolution={handleShowSolution}
           onStartNewRun={handleStartNewRun}
+          onSelectConceptQuestion={handleSelectConceptQuestion}
         />
 
         <MetaSidebar

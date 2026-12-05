@@ -205,7 +205,7 @@ export function ConceptCardPanel({
                   htmlFor="custom-array-input"
                   className="block font-mono text-[9px] uppercase tracking-[0.15em] text-[#ececec]/50 mb-1"
                 >
-                  Ascending Distinct Array (2–15 ints)
+                  Ascending Distinct Array (1–15 ints)
                 </label>
                 <input
                   id="custom-array-input"

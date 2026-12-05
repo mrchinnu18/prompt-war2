@@ -113,30 +113,31 @@ export interface CustomPreset {
 
 export const CUSTOM_PRESETS: readonly CustomPreset[] = [
   {
-    id: 'absent-target',
-    label: 'Absent Target (25)',
+    id: 'target-absent',
+    label: 'Target Absent',
     array: [3, 8, 12, 17, 23, 31, 38, 42, 56],
     target: 25,
   },
   {
-    id: 'left-edge',
-    label: 'Left Boundary (3)',
-    array: [3, 8, 12, 17, 23, 31, 38, 42, 56],
-    target: 3,
+    id: 'single-element',
+    label: 'Single Element',
+    array: [15],
+    target: 15,
   },
   {
-    id: 'compact-even',
-    label: 'Even-Length Array (14)',
-    array: [2, 6, 10, 14, 19, 27],
-    target: 14,
+    id: 'left-boundary',
+    label: 'Left Boundary',
+    array: [3, 8, 12, 17, 23, 31, 38, 42, 56],
+    target: 3,
   },
 ] as const;
 
 export const CONCEPT_QA_STARTERS: readonly string[] = [
-  'Why must the input array be sorted in ascending order?',
-  'Why do we update low = mid + 1 and high = mid - 1 instead of mid?',
-  'When does the loop terminate if the target is absent?',
-  'Why is iterative Binary Search O(log n) time and O(1) space?',
+  'Why does the array need to be sorted?',
+  'How is mid calculated?',
+  'What is the time and space complexity?',
+  'When does the loop terminate?',
+  'What if the target is not in the array?',
 ] as const;
 
 export interface TraceReplayStep {
@@ -166,7 +167,7 @@ export function buildReplaySteps(
       mid: null,
       midValue: null,
       formula: `low = 0, high = ${array.length - 1}`,
-      comparison: `Search spans indices 0 through ${array.length - 1} (${array.length} distinct elements).`,
+      comparison: `Search spans indices 0 through ${array.length - 1} (${array.length} distinct element${array.length === 1 ? '' : 's'}).`,
       update: `Enter loop because low (0) <= high (${array.length - 1}).`,
       found: false,
     },
@@ -260,10 +261,10 @@ export function parseCustomProblemInput(
     .map((s) => s.trim())
     .filter(Boolean);
 
-  if (parts.length < 2 || parts.length > 15) {
+  if (parts.length < 1 || parts.length > 15) {
     return {
       problem: null,
-      error: 'Enter between 2 and 15 integers separated by commas.',
+      error: 'Enter between 1 and 15 integers separated by commas.',
     };
   }
 

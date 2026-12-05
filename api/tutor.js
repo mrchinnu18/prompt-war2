@@ -86,7 +86,7 @@ function validateCustomProblem(customProblem) {
   const target = Number(customProblem.target);
 
   if (
-    parsedArray.length < 2 ||
+    parsedArray.length < 1 ||
     parsedArray.length > 15 ||
     !Number.isInteger(target)
   ) {
@@ -672,6 +672,38 @@ function buildConceptQaFallback(question) {
     };
   }
 
+  if (/\btime\b/.test(q) && /\bspace\b/.test(q)) {
+    return {
+      action: 'clarify',
+      message:
+        '[Fallback Mode] Iterative Binary Search runs in O(log n) time because each comparison discards half of the remaining [low..high] search range, and O(1) auxiliary space because it only tracks three constant index variables: low, high, and mid.',
+      understandingLabel: 'None',
+      summaryExplanation: '',
+      nextStep: '',
+      nextTurnCount: 0,
+      nextHintCount: 0,
+      nextClarificationUsed: false,
+      isRunComplete: false,
+      isFallback: true,
+    };
+  }
+
+  if (/\b(how|calculat|comput|formula)\b/.test(q) && /\bmid|middle\b/.test(q)) {
+    return {
+      action: 'clarify',
+      message:
+        '[Fallback Mode] On every iteration while low <= high, the middle index is calculated as mid = floor((low + high) / 2). Taking the floor ensures mid is always a valid integer index even when (low + high) is odd.',
+      understandingLabel: 'None',
+      summaryExplanation: '',
+      nextStep: '',
+      nextTurnCount: 0,
+      nextHintCount: 0,
+      nextClarificationUsed: false,
+      isRunComplete: false,
+      isFallback: true,
+    };
+  }
+
   if (/\bspace|o\s*\(\s*1\s*\)\b/.test(q)) {
     return {
       action: 'clarify',
@@ -893,7 +925,7 @@ async function processTutorRequest(body) {
       return {
         action: 'redirect',
         message:
-          'Please configure a valid custom problem first: 2 to 15 distinct integers sorted in strictly ascending order, plus an integer target.',
+          'Please configure a valid custom problem first: 1 to 15 distinct integers sorted in strictly ascending order, plus an integer target.',
         understandingLabel: 'None',
         summaryExplanation: '',
         nextStep: '',

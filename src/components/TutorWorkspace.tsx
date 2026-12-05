@@ -1,6 +1,7 @@
 import { useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { BookOpen, SendHorizontal } from 'lucide-react';
 import {
+  CONCEPT_QA_STARTERS,
   MAX_TURNS,
   type AppMode,
   type ChatMessage,
@@ -24,6 +25,7 @@ interface TutorWorkspaceProps {
   onSubmitMessage: () => void;
   onShowSolution: () => void;
   onStartNewRun: () => void;
+  onSelectConceptQuestion: (question: string) => void;
 }
 
 function getTutorActionLabel(msg: ChatMessage, mode: AppMode): string {
@@ -63,6 +65,7 @@ export function TutorWorkspace({
   onSubmitMessage,
   onShowSolution,
   onStartNewRun,
+  onSelectConceptQuestion,
 }: TutorWorkspaceProps) {
   const feedEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -103,27 +106,45 @@ export function TutorWorkspace({
             <div className="mt-auto max-w-2xl space-y-6">
               <div>
                 <span className="block font-mono text-[10px] uppercase tracking-[0.15em] text-[#3b82f6] mb-3">
-                  Concept & Rules Reference
+                  Other Questions · Concept Q&amp;A
                 </span>
-                <h1 className="font-display text-4xl sm:text-5xl xl:text-[3.5rem] font-extrabold uppercase tracking-[-0.04em] leading-[0.9] text-[#ececec] text-balance mb-5">
-                  Concept Card Clarifier.
+                <h1 className="font-display text-4xl sm:text-5xl xl:text-[3.4rem] font-extrabold uppercase tracking-[-0.04em] leading-[0.9] text-[#ececec] text-balance mb-5">
+                  Ask About Binary Search.
                 </h1>
-                <p className="text-base sm:text-[1.05rem] leading-relaxed text-[#ececec]/88 max-w-xl">
-                  Ask questions strictly about the supplied Binary Search Concept Card—why
-                  sorted input is needed, how{' '}
+                <p className="text-base sm:text-[1.02rem] leading-relaxed text-[#ececec]/88 max-w-xl">
+                  Ask any conceptual or follow-up question grounded in the supplied Binary
+                  Search Concept Card—why sorted input is needed, how{' '}
                   <span className="font-mono text-[#ececec]">
                     mid = floor((low + high) / 2)
                   </span>{' '}
-                  works, <span className="font-mono text-[#ececec]">O(log n)</span> time,{' '}
-                  <span className="font-mono text-[#ececec]">O(1)</span> space, or{' '}
-                  <span className="font-mono text-[#ececec]">low &gt; high</span>{' '}
-                  termination.
+                  works, <span className="font-mono text-[#ececec]">O(log n)</span> time
+                  and <span className="font-mono text-[#ececec]">O(1)</span> space, or
+                  what happens when the target is absent.
                 </p>
               </div>
 
-              <div className="bg-[#3b82f6] px-4 py-3.5 text-[#0c0c0e] text-xs sm:text-[0.82rem] font-bold leading-relaxed">
-                GROUNDED SCOPE: Pick a starter question on the right or type your own
-                Binary Search question below. Unrelated topics are redirected back to
+              <div className="space-y-2.5">
+                <span className="block font-mono text-[10px] uppercase tracking-[0.15em] text-[#ececec]/50">
+                  Quick Questions (Click to Ask)
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {CONCEPT_QA_STARTERS.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => onSelectConceptQuestion(q)}
+                      className="px-3 py-2 bg-[#16161a] border border-[#ececec]/18 hover:border-[#3b82f6] hover:text-[#ececec] text-xs text-[#ececec]/85 text-left transition-colors duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-[#3b82f6] px-4 py-3 text-[#0c0c0e] text-xs font-bold leading-relaxed">
+                CONCEPT CARD SCOPE: Answers stay strictly grounded in Binary Search.
+                Off-topic questions or prompt-injection attempts are redirected back to
                 Binary Search.
               </div>
             </div>
